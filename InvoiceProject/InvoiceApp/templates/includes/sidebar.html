@@ -126,6 +126,12 @@
             </span>
             Codes Promo (Admin)
         </a>
+        <a href="{% url 'plans_admin' %}" class="nav-item {% if active_page == 'plans_admin' %}active{% endif %}">
+            <span class="nav-icon">
+                <svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            </span>
+            Plans (Admin)
+        </a>
         {% endif %}
         <a href="{% url 'change_password' %}" class="nav-item {% if active_page == 'change_password' %}active{% endif %}">
             <span class="nav-icon">

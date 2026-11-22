@@ -20,53 +20,35 @@ def subscription_page(request):
     recent_payments = SubscriptionPayment.objects.filter(company=request.user)[:10]
     promo_redemptions = PromoCodeRedemption.objects.filter(company=request.user).select_related('promo_code')
     current_agents_count = request.user.agents.count()
+
+    # Formules proposées : celles des plans actifs (gérés dans l'admin). Si l'entreprise est abonnée
+    # à un plan désormais désactivé, elle garde la possibilité de le renouveler.
+    offers = list_offers(only_active=True)
+    current_offer = subscription.offer if subscription else None
+    if current_offer and all(offer.code != current_offer.code for offer in offers):
+        offers.append(current_offer)
+
+    plans = []
+    for offer in offers:
+        savings = offer.savings
+        plans.append({
+            'code': offer.code,
+            'plan_name': offer.plan.name,
+            'period': offer.period,
+            'period_label': offer.period_label,
+            'label': offer.label,
+            'price': offer.price,
+            'agents_limit': offer.plan.agents_text,
+            'badge': f"Économisez {int(savings):,} FCFA".replace(",", " ") if savings else "",
+            'is_popular': offer.plan.is_featured and offer.period == 'annual',
+            'is_retired': not offer.is_purchasable,
+        })
+
     context = {
         'subscription': subscription,
+        'current_plan_code': canonical_plan_code(subscription.plan) if subscription else '',
         'current_agents_count': current_agents_count,
-        'plans': [
-            {
-                'code': 'essential_monthly',
-                'plan_name': 'Essentiel',
-                'period': 'monthly',
-                'period_label': '30 jours',
-                'label': 'Essentiel — Mensuel',
-                'price': SUBSCRIPTION_PLAN_PRICES['essential_monthly'],
-                'agents_limit': 'Jusqu\'à 10 vendeurs',
-                'is_popular': False,
-            },
-            {
-                'code': 'essential_annual',
-                'plan_name': 'Essentiel',
-                'period': 'annual',
-                'period_label': '1 an',
-                'label': 'Essentiel — Annuel',
-                'price': SUBSCRIPTION_PLAN_PRICES['essential_annual'],
-                'agents_limit': 'Jusqu\'à 10 vendeurs',
-                'badge': 'Économisez 22 000 FCFA',
-                'is_popular': True,
-            },
-            {
-                'code': 'business_monthly',
-                'plan_name': 'Business',
-                'period': 'monthly',
-                'period_label': '30 jours',
-                'label': 'Business — Mensuel',
-                'price': SUBSCRIPTION_PLAN_PRICES['business_monthly'],
-                'agents_limit': 'Plus de 10 vendeurs (illimité)',
-                'is_popular': False,
-            },
-            {
-                'code': 'business_annual',
-                'plan_name': 'Business',
-                'period': 'annual',
-                'period_label': '1 an',
-                'label': 'Business — Annuel',
-                'price': SUBSCRIPTION_PLAN_PRICES['business_annual'],
-                'agents_limit': 'Plus de 10 vendeurs (illimité)',
-                'badge': 'Économisez 36 000 FCFA',
-                'is_popular': False,
-            },
-        ],
+        'plans': plans,
         'recent_payments': recent_payments,
         'promo_redemptions': promo_redemptions,
         'moneyfusion_configured': _moneyfusion_configured(),
@@ -155,6 +137,136 @@ def toggle_promo_code(request, promo_id):
     return JsonResponse({"success": True, "is_active": promo.is_active})
 
 
+def _plan_to_dict(plan):
+    """Représentation d'un plan pour pré-remplir le formulaire de modification."""
+    return {
+        'id': plan.id, 'code': plan.code, 'name': plan.name, 'badge': plan.badge, 'target': plan.target,
+        'max_agents': plan.max_agents, 'agents_label': plan.agents_label,
+        'price_monthly': int(plan.price_monthly) if plan.price_monthly is not None else None,
+        'price_annual': int(plan.price_annual) if plan.price_annual is not None else None,
+        'features': plan.features, 'is_featured': plan.is_featured, 'order': plan.order, 'is_active': plan.is_active,
+    }
+
+
+def _parse_whole_number(raw, label, minimum):
+    """Nombre entier saisi dans le formulaire ; None si le champ est vide. Lève ValueError (message en français)."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{label} doit être un nombre entier.")
+    if value < minimum:
+        raise ValueError(f"{label} doit être supérieur ou égal à {minimum}.")
+    return value
+
+
+@require_http_methods(["GET"])
+@staff_member_required
+def plans_admin(request):
+    """Liste des plans d'abonnement + formulaire d'ajout / modification (réservé au staff)."""
+    plans = list(SubscriptionPlan.objects.all())
+    rows = [{'plan': plan, 'subscribers': plan.subscribers_count} for plan in plans]
+    return render(request, 'plans_admin.html', {
+        'rows': rows,
+        'plans_data': [_plan_to_dict(plan) for plan in plans],
+    })
+
+
+@require_http_methods(["POST"])
+@staff_member_required
+def save_plan(request):
+    """Crée un plan (sans plan_id) ou modifie un plan existant (avec plan_id). Le code d'un plan existant ne change pas."""
+    from django.utils.text import slugify
+    from ..models import plan_code_validator
+
+    plan = None
+    plan_id_raw = request.POST.get("plan_id", "").strip()
+    if plan_id_raw:
+        try:
+            plan = SubscriptionPlan.objects.get(id=int(plan_id_raw))
+        except (ValueError, SubscriptionPlan.DoesNotExist):
+            return JsonResponse({"success": False, "error": "Plan introuvable."}, status=404)
+
+    name = request.POST.get("name", "").strip()[:60]
+    if not name:
+        return JsonResponse({"success": False, "error": "Le nom du plan est obligatoire."}, status=400)
+
+    try:
+        price_monthly = _parse_whole_number(request.POST.get("price_monthly"), "Le prix mensuel", 1)
+        price_annual = _parse_whole_number(request.POST.get("price_annual"), "Le prix annuel", 1)
+        max_agents = _parse_whole_number(request.POST.get("max_agents"), "Le nombre maximal de vendeurs", 1)
+        order = _parse_whole_number(request.POST.get("order"), "L'ordre d'affichage", 0) or 0
+    except ValueError as exc:
+        return JsonResponse({"success": False, "error": str(exc)}, status=400)
+    if price_monthly is None and price_annual is None:
+        return JsonResponse({"success": False, "error": "Renseignez au moins un prix (mensuel et/ou annuel)."}, status=400)
+
+    created = plan is None
+    if created:
+        code = request.POST.get("code", "").strip().lower()
+        if code:
+            try:
+                plan_code_validator(code)
+            except ValidationError as exc:
+                return JsonResponse({"success": False, "error": " ".join(exc.messages)}, status=400)
+            if SubscriptionPlan.objects.filter(code=code).exists():
+                return JsonResponse({"success": False, "error": "Ce code existe déjà."}, status=400)
+        else:
+            base = slugify(name)[:16] or "plan"
+            code, suffix = base, 2
+            while SubscriptionPlan.objects.filter(code=code).exists():
+                code, suffix = f"{base}-{suffix}", suffix + 1
+        plan = SubscriptionPlan(code=code)
+
+    plan.name = name
+    plan.badge = request.POST.get("badge", "").strip()[:60]
+    plan.target = request.POST.get("target", "").strip()
+    plan.agents_label = request.POST.get("agents_label", "").strip()[:80]
+    plan.features = request.POST.get("features", "").strip()
+    plan.price_monthly = price_monthly
+    plan.price_annual = price_annual
+    plan.max_agents = max_agents
+    plan.order = order
+    plan.is_active = request.POST.get("is_active") == "on"
+    plan.is_featured = request.POST.get("is_featured") == "on"
+    plan.save()
+    return JsonResponse({"success": True, "id": plan.id, "name": plan.name, "code": plan.code, "created": created})
+
+
+@require_http_methods(["POST"])
+@staff_member_required
+def toggle_plan(request, plan_id):
+    """Active/désactive un plan (bascule). Un plan désactivé n'est plus proposé ; ses abonnés le conservent."""
+    try:
+        plan = SubscriptionPlan.objects.get(id=plan_id)
+    except SubscriptionPlan.DoesNotExist:
+        return JsonResponse({"success": False, "error": "Plan introuvable."}, status=404)
+    plan.is_active = not plan.is_active
+    plan.save(update_fields=['is_active', 'updated_at'])
+    return JsonResponse({"success": True, "is_active": plan.is_active})
+
+
+@require_http_methods(["POST"])
+@staff_member_required
+def delete_plan(request, plan_id):
+    """Supprime un plan jamais utilisé. S'il a des abonnés ou des paiements, il faut le désactiver."""
+    try:
+        plan = SubscriptionPlan.objects.get(id=plan_id)
+    except SubscriptionPlan.DoesNotExist:
+        return JsonResponse({"success": False, "error": "Plan introuvable."}, status=404)
+    used = plan.subscribers_count
+    if used:
+        return JsonResponse({
+            "success": False,
+            "error": f"Ce plan est utilisé par {used} abonnement(s) ou paiement(s) : désactivez-le plutôt "
+                     f"(il ne sera plus proposé, mais les entreprises abonnées le conservent).",
+        }, status=400)
+    plan.delete()
+    return JsonResponse({"success": True})
+
+
 @require_http_methods(["POST"])
 @login_required
 def initiate_subscription_payment(request):
@@ -166,16 +278,21 @@ def initiate_subscription_payment(request):
             "error": "Le paiement en ligne n'est pas encore configuré. Contactez l'administrateur.",
         }, status=503)
 
-    plan = request.POST.get("plan")
-    if plan not in dict(SUBSCRIPTION_PLAN_CHOICES).keys():
+    offer = get_offer(request.POST.get("plan"))
+    if offer is None:
         return JsonResponse({"success": False, "error": "Plan invalide"}, status=400)
+    plan = offer.code  # code actuel (les anciens codes monthly/annual sont convertis)
 
     subscription, _ = Subscription.objects.get_or_create(
         company=request.user,
         defaults={'plan': plan, 'trial_end_date': timezone.now() + timezone.timedelta(days=TRIAL_DURATION_DAYS)},
     )
 
-    amount = int(SUBSCRIPTION_PLAN_PRICES[plan])
+    # Un plan désactivé n'est plus vendu, sauf à l'entreprise qui y est déjà abonnée (renouvellement).
+    if not offer.is_purchasable and canonical_plan_code(subscription.plan) != plan:
+        return JsonResponse({"success": False, "error": "Cette formule n'est plus proposée."}, status=400)
+
+    amount = int(offer.price)
     transaction_id = f"SUB-{request.user.id}-{uuid.uuid4().hex[:12]}"
 
     payment = SubscriptionPayment.objects.create(
@@ -187,7 +304,7 @@ def initiate_subscription_payment(request):
     )
 
     user = request.user
-    plan_label = dict(SUBSCRIPTION_PLAN_CHOICES).get(plan)
+    plan_label = offer.label
 
     payload = {
         "totalPrice": amount,

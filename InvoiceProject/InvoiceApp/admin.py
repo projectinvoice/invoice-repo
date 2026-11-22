@@ -3,7 +3,7 @@ from django.contrib.auth.admin import UserAdmin
 from .models import (
     User, Agent, AgentRole, Engine, Product, Client,
     Supplier, Supply, Sale, Invoice,
-    Subscription, SubscriptionPayment, PromoCode, PromoCodeRedemption,
+    Subscription, SubscriptionPayment, SubscriptionPlan, PromoCode, PromoCodeRedemption,
 )
 
 class CustomUserAdmin(UserAdmin):
@@ -36,6 +36,53 @@ admin.site.register(Supplier)
 admin.site.register(Supply)
 admin.site.register(Sale)
 admin.site.register(Invoice)
+
+
+@admin.register(SubscriptionPlan)
+class SubscriptionPlanAdmin(admin.ModelAdmin):
+    """Gestion des plans d'abonnement : ajouter, modifier ou désactiver un plan suffit, sans toucher au code."""
+    list_display = ('name', 'code', 'agents_display', 'price_monthly', 'price_annual', 'subscribers_display', 'is_featured', 'is_active', 'order')
+    list_editable = ('is_featured', 'is_active', 'order')
+    list_filter = ('is_active', 'is_featured')
+    search_fields = ('name', 'code')
+    readonly_fields = ('created_at', 'updated_at')
+    fieldsets = (
+        ("Identité du plan", {'fields': ('name', 'code', 'badge', 'target')}),
+        ("Tarifs en FCFA", {
+            'fields': ('price_monthly', 'price_annual'),
+            'description': "Renseignez le prix mensuel (accès 30 jours) et/ou le prix annuel (accès 365 jours). "
+                           "Les équivalents en EUR et USD affichés sur la page Tarifs sont calculés automatiquement.",
+        }),
+        ("Limites et contenu", {'fields': ('max_agents', 'agents_label', 'features')}),
+        ("Affichage", {
+            'fields': ('is_active', 'is_featured', 'order'),
+            'description': "Pour retirer un plan de la vente, décochez « Actif » : les entreprises déjà abonnées le conservent. "
+                           "La suppression n'est possible que pour un plan jamais utilisé.",
+        }),
+        ("Dates", {'fields': ('created_at', 'updated_at')}),
+    )
+
+    def get_prepopulated_fields(self, request, obj=None):
+        # À la création, le code se remplit tout seul à partir du nom ; ensuite il est figé.
+        return {} if obj else {'code': ('name',)}
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly = super().get_readonly_fields(request, obj)
+        # Le code identifie le plan dans les abonnements existants : on ne le change plus après création.
+        return readonly + ('code',) if obj else readonly
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.subscribers_count:
+            return False
+        return super().has_delete_permission(request, obj)
+
+    @admin.display(description="Vendeurs max")
+    def agents_display(self, obj):
+        return obj.max_agents if obj.max_agents is not None else "Illimité"
+
+    @admin.display(description="Abonnements / paiements")
+    def subscribers_display(self, obj):
+        return obj.subscribers_count
 
 
 @admin.register(Subscription)

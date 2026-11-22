@@ -1,0 +1,381 @@
+{% load static custom_filters %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Plans d'abonnement (Admin) — MerchandBlock</title>
+    <link rel="stylesheet" href="{% static 'InvoiceApp/css/merchandblock.css' %}">
+    <link rel="stylesheet" href="{% static 'InvoiceApp/css/responsive.css' %}">
+    <script src="{% static 'InvoiceApp/js/merchandblock.js' %}"></script>
+    <style>
+        .form-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: var(--shadow);
+        }
+
+        .section-title {
+            font-size: 15px;
+            font-weight: 700;
+            margin-bottom: 14px;
+            color: var(--text-primary);
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 14px;
+            align-items: end;
+        }
+
+        .form-wide {
+            grid-column: 1 / -1;
+        }
+
+        .form-hint {
+            font-size: 11.5px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        .check-row {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            flex-wrap: wrap;
+        }
+
+        .check-row label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-primary);
+            cursor: pointer;
+        }
+
+        .code-value {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--mb-navy);
+            letter-spacing: 0.06em;
+        }
+
+        [data-theme="dark"] .code-value {
+            color: #FB923C;
+        }
+
+        .plan-name {
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        .pill {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 6px;
+            font-size: 11.5px;
+            font-weight: 600;
+        }
+
+        .pill-active { background: rgba(5, 150, 105, 0.1); color: var(--emerald); }
+        .pill-inactive { background: rgba(225, 29, 72, 0.1); color: var(--rose); }
+        .pill-featured { background: var(--bg-subtle); color: var(--text-secondary); border: 1px solid var(--border); margin-left: 6px; }
+
+        .action-group {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .message {
+            padding: 12px 16px;
+            border-radius: var(--radius-sm);
+            margin-top: 12px;
+            display: none;
+            font-size: 13px;
+        }
+
+        .message.show { display: block; }
+        .message.error { background: rgba(225, 29, 72, 0.08); color: var(--rose); border: 1px solid rgba(225, 29, 72, 0.25); }
+        .message.success { background: rgba(5, 150, 105, 0.08); color: var(--emerald); border: 1px solid rgba(5, 150, 105, 0.25); }
+    </style>
+</head>
+<body>
+
+{% include 'includes/sidebar.html' with active_page='plans_admin' company_name=request.user.company_name %}
+
+<div class="main">
+    <div class="topbar">
+        <div>
+            <div class="topbar-title">Gestion des plans d'abonnement</div>
+            <div class="topbar-sub">Ajoutez, modifiez ou retirez les formules proposées aux entreprises, sans toucher au code</div>
+        </div>
+        <div class="topbar-actions">
+            <a href="{% url 'dashboard' %}" class="btn btn-ghost">&larr; Tableau de bord</a>
+        </div>
+    </div>
+
+    <div class="content">
+        <div class="form-card" id="formCard">
+            <div class="section-title" id="formTitle">Ajouter un nouveau plan</div>
+            <form id="planForm">
+                {% csrf_token %}
+                <input type="hidden" name="plan_id" id="plan_id" value="">
+                <div class="form-grid">
+                    <div class="form-group" style="margin:0;">
+                        <label for="name" class="form-label">Nom du plan *</label>
+                        <input type="text" id="name" name="name" class="form-input" maxlength="60" placeholder="Ex : Pro" required>
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="code" class="form-label">Code (optionnel)</label>
+                        <input type="text" id="code" name="code" class="form-input" maxlength="20" placeholder="Auto si vide">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="price_monthly" class="form-label">Prix mensuel (FCFA)</label>
+                        <input type="number" id="price_monthly" name="price_monthly" class="form-input" min="1" step="1" placeholder="Vide = pas de mensuel">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="price_annual" class="form-label">Prix annuel (FCFA)</label>
+                        <input type="number" id="price_annual" name="price_annual" class="form-input" min="1" step="1" placeholder="Vide = pas d'annuel">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="max_agents" class="form-label">Vendeurs max</label>
+                        <input type="number" id="max_agents" name="max_agents" class="form-input" min="1" step="1" placeholder="Vide = illimité">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="order" class="form-label">Ordre d'affichage</label>
+                        <input type="number" id="order" name="order" class="form-input" value="0" min="0" step="1">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="badge" class="form-label">Étiquette (plan mis en avant)</label>
+                        <input type="text" id="badge" name="badge" class="form-input" maxlength="60" placeholder="Ex : Équipes en croissance">
+                    </div>
+                    <div class="form-group" style="margin:0;">
+                        <label for="agents_label" class="form-label">Texte sur les vendeurs (optionnel)</label>
+                        <input type="text" id="agents_label" name="agents_label" class="form-input" maxlength="80" placeholder="Auto si vide">
+                    </div>
+                    <div class="form-group form-wide" style="margin:0;">
+                        <label for="target" class="form-label">Description / public visé</label>
+                        <textarea id="target" name="target" class="form-textarea" rows="2" placeholder="Ex : Conçu pour les PME gérant jusqu'à 25 vendeurs."></textarea>
+                    </div>
+                    <div class="form-group form-wide" style="margin:0;">
+                        <label for="features" class="form-label">Avantages inclus (un par ligne)</label>
+                        <textarea id="features" name="features" class="form-textarea" rows="5" placeholder="**25 vendeurs** par entreprise&#10;Support prioritaire"></textarea>
+                        <div class="form-hint">Entourez un passage de ** ** pour l'afficher en gras.</div>
+                    </div>
+                    <div class="form-wide check-row">
+                        <label><input type="checkbox" id="is_active" name="is_active" checked> Actif (proposé aux nouvelles entreprises)</label>
+                        <label><input type="checkbox" id="is_featured" name="is_featured"> Mis en avant sur la page Tarifs</label>
+                    </div>
+                    <div>
+                        <button type="submit" class="btn btn-primary" id="submitBtn" style="width:100%;">+ Ajouter le plan</button>
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-ghost" id="cancelBtn" style="width:100%; display:none;">Annuler la modification</button>
+                    </div>
+                </div>
+                <div id="message" class="message"></div>
+            </form>
+        </div>
+
+        <div class="section-title">Plans existants</div>
+        <div class="table-card">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Plan</th>
+                        <th>Vendeurs max</th>
+                        <th>Prix mensuel</th>
+                        <th>Prix annuel</th>
+                        <th>Abonnements</th>
+                        <th>Statut</th>
+                        <th>Créé le</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="plansTableBody">
+                    {% for row in rows %}
+                    <tr data-plan-id="{{ row.plan.id }}">
+                        <td>
+                            <span class="plan-name">{{ row.plan.name }}</span>
+                            {% if row.plan.is_featured %}<span class="pill pill-featured">Mis en avant</span>{% endif %}
+                            <div class="code-value">{{ row.plan.code }}</div>
+                        </td>
+                        <td>{{ row.plan.max_agents|default:"Illimité" }}</td>
+                        <td>{% if row.plan.price_monthly %}{{ row.plan.price_monthly|space_thousands }} FCFA{% else %}-{% endif %}</td>
+                        <td>{% if row.plan.price_annual %}{{ row.plan.price_annual|space_thousands }} FCFA{% else %}-{% endif %}</td>
+                        <td>{{ row.subscribers }}</td>
+                        <td class="status-cell">
+                            <span class="pill {% if row.plan.is_active %}pill-active{% else %}pill-inactive{% endif %}">
+                                {% if row.plan.is_active %}Actif{% else %}Inactif{% endif %}
+                            </span>
+                        </td>
+                        <td>{{ row.plan.created_at|date:"d/m/Y" }}</td>
+                        <td>
+                            <div class="action-group">
+                                <button type="button" class="btn btn-ghost btn-sm edit-btn" data-plan-id="{{ row.plan.id }}">Modifier</button>
+                                <button type="button" class="btn btn-ghost btn-sm toggle-btn" data-plan-id="{{ row.plan.id }}">
+                                    {% if row.plan.is_active %}Désactiver{% else %}Activer{% endif %}
+                                </button>
+                                {% if not row.subscribers %}
+                                <button type="button" class="btn btn-danger btn-sm delete-btn" data-plan-id="{{ row.plan.id }}" data-plan-name="{{ row.plan.name }}">Supprimer</button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="8"><div class="empty-state">Aucun plan d'abonnement enregistré</div></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+{{ plans_data|json_script:"plans-data" }}
+<script src="{% static 'InvoiceApp/js/responsive.js' %}"></script>
+<script>
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+    const csrfToken = getCookie('csrftoken');
+    const plansData = JSON.parse(document.getElementById('plans-data').textContent);
+
+    const form = document.getElementById('planForm');
+    const messageDiv = document.getElementById('message');
+    const submitBtn = document.getElementById('submitBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const formTitle = document.getElementById('formTitle');
+    const planIdInput = document.getElementById('plan_id');
+    const codeInput = document.getElementById('code');
+    const ADD_LABEL = '+ Ajouter le plan';
+    const SAVE_LABEL = 'Enregistrer les modifications';
+
+    function resetForm() {
+        form.reset();
+        planIdInput.value = '';
+        codeInput.readOnly = false;
+        codeInput.placeholder = 'Auto si vide';
+        formTitle.textContent = 'Ajouter un nouveau plan';
+        submitBtn.textContent = ADD_LABEL;
+        cancelBtn.style.display = 'none';
+        messageDiv.classList.remove('show', 'error', 'success');
+    }
+
+    function startEdit(planId) {
+        const plan = plansData.find(p => p.id === planId);
+        if (!plan) { return; }
+        resetForm();
+        planIdInput.value = plan.id;
+        document.getElementById('name').value = plan.name;
+        codeInput.value = plan.code;
+        codeInput.readOnly = true;  // le code identifie le plan dans les abonnements : il ne change plus
+        document.getElementById('price_monthly').value = plan.price_monthly ?? '';
+        document.getElementById('price_annual').value = plan.price_annual ?? '';
+        document.getElementById('max_agents').value = plan.max_agents ?? '';
+        document.getElementById('order').value = plan.order;
+        document.getElementById('badge').value = plan.badge;
+        document.getElementById('agents_label').value = plan.agents_label;
+        document.getElementById('target').value = plan.target;
+        document.getElementById('features').value = plan.features;
+        document.getElementById('is_active').checked = plan.is_active;
+        document.getElementById('is_featured').checked = plan.is_featured;
+        formTitle.textContent = 'Modifier le plan « ' + plan.name + ' »';
+        submitBtn.textContent = SAVE_LABEL;
+        cancelBtn.style.display = 'block';
+        document.getElementById('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    cancelBtn.addEventListener('click', resetForm);
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const editing = planIdInput.value !== '';
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Enregistrement...';
+        messageDiv.classList.remove('show', 'error', 'success');
+
+        const formData = new FormData(form);
+
+        try {
+            const response = await fetch('{% url "save_plan" %}', {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-CSRFToken': csrfToken },
+                credentials: 'same-origin',
+            });
+            const data = await response.json();
+
+            if (data.success) {
+                messageDiv.textContent = data.created
+                    ? `Plan ajouté : ${data.name} (code ${data.code})`
+                    : `Plan mis à jour : ${data.name}`;
+                messageDiv.classList.add('show', 'success');
+                setTimeout(() => location.reload(), 1200);
+            } else {
+                messageDiv.textContent = data.error || "Erreur lors de l'enregistrement.";
+                messageDiv.classList.add('show', 'error');
+            }
+        } catch (error) {
+            messageDiv.textContent = "Erreur réseau. Réessayez.";
+            messageDiv.classList.add('show', 'error');
+        }
+
+        submitBtn.disabled = false;
+        submitBtn.textContent = editing ? SAVE_LABEL : ADD_LABEL;
+    });
+
+    document.querySelectorAll('.edit-btn').forEach(btn => {
+        btn.addEventListener('click', () => startEdit(parseInt(btn.dataset.planId, 10)));
+    });
+
+    async function postAction(url) {
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken },
+                credentials: 'same-origin',
+            });
+            const data = await response.json();
+            if (data.success) {
+                location.reload();
+            } else {
+                alert(data.error || "Erreur");
+            }
+        } catch (error) {
+            alert("Erreur réseau");
+        }
+    }
+
+    document.querySelectorAll('.toggle-btn').forEach(btn => {
+        btn.addEventListener('click', () => postAction(`/admin-tools/plans/${btn.dataset.planId}/toggle/`));
+    });
+
+    document.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (confirm(`Supprimer définitivement le plan « ${btn.dataset.planName} » ?`)) {
+                postAction(`/admin-tools/plans/${btn.dataset.planId}/delete/`);
+            }
+        });
+    });
+</script>
+</body>
+</html>

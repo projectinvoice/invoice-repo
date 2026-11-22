@@ -3,6 +3,8 @@ import random
 import string
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 from django.contrib.auth.models import AbstractUser
@@ -17,81 +19,30 @@ CURRENCY_CHOICES = [
 ]
 
 # ═══════════════════════════════════════════════════════════════
-# Abonnement (Plans officiels : Essentiel & Business, mensuel / annuel)
+# Abonnement — les formules (Essentiel, Business, …) ne sont plus codées en dur :
+# elles se gèrent dans l'administration Django (« Plans d'abonnement »).
+# Voir le modèle SubscriptionPlan plus bas.
 # ═══════════════════════════════════════════════════════════════
 
-SUBSCRIPTION_PLAN_CHOICES = [
-    # Nouveaux plans officiels avec périodicité explicite
-    ('essential_monthly', 'Essentiel — Mensuel (6 000 FCFA / mois)'),
-    ('essential_annual', 'Essentiel — Annuel (50 000 FCFA / an)'),
-    ('business_monthly', 'Business — Mensuel (8 000 FCFA / mois)'),
-    ('business_annual', 'Business — Annuel (60 000 FCFA / an)'),
-    # Alias de rétrocompatibilité pour les données et abonnements existants
-    ('monthly', 'Essentiel — Mensuel'),
-    ('annual', 'Essentiel — Annuel'),
-    ('test', 'Test temporaire'),
-]
-
-# Tarifs officiels de référence en Franc CFA (XOF)
-SUBSCRIPTION_PLAN_PRICES = {
-    'essential_monthly': Decimal('6000'),
-    'essential_annual': Decimal('50000'),
-    'business_monthly': Decimal('8000'),
-    'business_annual': Decimal('60000'),
-    # Alias conservés pour les anciens abonnements
-    'monthly': Decimal('6000'),
-    'annual': Decimal('50000'),
-    'test': Decimal('200'),
+# Périodicités proposées pour chaque plan (durée d'accès accordée par paiement)
+PLAN_PERIODS = {
+    'monthly': {'label': 'Mensuel', 'days': 30, 'period_label': '30 jours', 'unit': 'mois'},
+    'annual': {'label': 'Annuel', 'days': 365, 'period_label': '1 an', 'unit': 'an'},
 }
 
-# Configuration structurée des deux plans officiels
-OFFICIAL_PLANS_CONFIG = {
-    'essential': {
-        'name': 'Essentiel',
-        'badge': 'Idéal petites équipes',
-        'target': 'Petites entreprises, grossistes et dépôts ayant une équipe commerciale de 10 vendeurs ou moins.',
-        'max_agents': 10,
-        'prices': {
-            'XOF': {'monthly': 6000, 'annual': 50000, 'currency_label': 'FCFA'},
-            'EUR': {'monthly': 9.15, 'annual': 76.22, 'currency_label': '€'},
-            'USD': {'monthly': 10.00, 'annual': 83.33, 'currency_label': '$'},
-        },
-        'features': [
-            'Jusqu\'à 10 vendeurs maximum',
-            'Facturation commerciale & devis illimités',
-            'Gestion complète du stock & seuils d\'alerte',
-            'Bons de chargement et retours véhicules',
-            'Gestion des clients et des règlements',
-            'Gestion des approvisionnements & fournisseurs',
-            'Tableau de bord de performance et CA en temps réel',
-            'Espace mobile dédié aux vendeurs (codes PIN)',
-            'Assistant intelligent IA intégré (analyse des ventes)',
-            'Exports PDF de toutes vos factures',
-        ],
-        'limits': 'Plafond strict de 10 vendeurs actifs par entreprise.',
-    },
-    'business': {
-        'name': 'Business',
-        'badge': 'Pour équipes en croissance',
-        'target': 'Grossistes, distributeurs et dépôts de cave ayant une équipe commerciale de plus de 10 vendeurs.',
-        'max_agents': None,  # Illimité / plus de 10 vendeurs
-        'prices': {
-            'XOF': {'monthly': 8000, 'annual': 60000, 'currency_label': 'FCFA'},
-            'EUR': {'monthly': 12.20, 'annual': 91.47, 'currency_label': '€'},
-            'USD': {'monthly': 13.33, 'annual': 100.00, 'currency_label': '$'},
-        },
-        'features': [
-            'Plus de 10 vendeurs (vendeurs illimités)',
-            'Toutes les fonctionnalités du plan Essentiel',
-            'Attribution multi-véhicules & gestion de flotte d\'engins',
-            'Rôles personnalisés et permissions d\'agents avancées',
-            'Suivi consolidé des performances des commerciaux',
-            'Gestion multi-fournisseurs et historique complet',
-            'Support client prioritaire',
-        ],
-        'limits': 'Aucune limite sur le nombre de vendeurs.',
-    },
+# Codes d'abonnement historiques (anciennes données) -> code actuel équivalent
+LEGACY_PLAN_ALIASES = {
+    'monthly': 'essential_monthly',
+    'annual': 'essential_annual',
+    'test': 'test_monthly',
 }
+
+# Équivalences indicatives pour l'affichage des prix en EUR / USD (le paiement reste en FCFA)
+XOF_PER_EUR = Decimal('655.957')   # parité fixe officielle du Franc CFA
+XOF_PER_USD = Decimal('600')
+
+# Limite de vendeurs appliquée quand le plan d'une entreprise est introuvable
+DEFAULT_MAX_AGENTS = 10
 
 TRIAL_DURATION_DAYS = 7
 
@@ -631,13 +582,237 @@ class StockReturnItem(models.Model):
 
 
 # ═══════════════════════════════════════════════════════════════
+# Plans d'abonnement (gérés depuis l'administration Django)
+# ═══════════════════════════════════════════════════════════════
+
+plan_code_validator = RegexValidator(
+    r'^[a-z0-9]+(-[a-z0-9]+)*$',
+    "Lettres minuscules, chiffres et tirets uniquement (pas d'espace, pas de « _ »).",
+)
+
+
+class SubscriptionPlan(models.Model):
+    """Une formule d'abonnement (ex : Essentiel, Business, Pro…).
+
+    Chaque plan peut être proposé en mensuel et/ou en annuel. Les codes d'abonnement utilisés
+    pour le paiement sont « <code>_monthly » et « <code>_annual » (ex : essential_monthly).
+    Ajouter, modifier ou désactiver un plan ici suffit : l'inscription, la page Tarifs,
+    la page « Mon abonnement », le paiement et la limite de vendeurs s'adaptent automatiquement."""
+
+    code = models.CharField(
+        max_length=20, unique=True, validators=[plan_code_validator], verbose_name="Code technique",
+        help_text="Identifiant court en minuscules, par ex. « pro ». Non modifiable après création.",
+    )
+    name = models.CharField(max_length=60, verbose_name="Nom affiché", help_text="Par ex. « Essentiel », « Business », « Pro ».")
+    badge = models.CharField(
+        max_length=60, blank=True, verbose_name="Étiquette (plan mis en avant)",
+        help_text="Texte affiché au-dessus de la carte quand le plan est mis en avant (ex : « Équipes en croissance »).",
+    )
+    target = models.TextField(blank=True, verbose_name="Description / public visé")
+    max_agents = models.PositiveIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)], verbose_name="Nombre maximal de vendeurs",
+        help_text="Laisser vide pour des vendeurs illimités.",
+    )
+    agents_label = models.CharField(
+        max_length=80, blank=True, verbose_name="Texte sur les vendeurs (facultatif)",
+        help_text="Remplace le texte automatique (« Jusqu'à N vendeurs actifs » / « Vendeurs illimités »).",
+    )
+    price_monthly = models.DecimalField(
+        max_digits=10, decimal_places=0, null=True, blank=True, validators=[MinValueValidator(1)],
+        verbose_name="Prix mensuel (FCFA)", help_text="Laisser vide si ce plan n'existe pas en formule mensuelle (accès 30 jours).",
+    )
+    price_annual = models.DecimalField(
+        max_digits=10, decimal_places=0, null=True, blank=True, validators=[MinValueValidator(1)],
+        verbose_name="Prix annuel (FCFA)", help_text="Laisser vide si ce plan n'existe pas en formule annuelle (accès 365 jours).",
+    )
+    features = models.TextField(
+        blank=True, verbose_name="Avantages inclus",
+        help_text="Un avantage par ligne. Entourez un passage de ** ** pour le mettre en gras (ex : **Jusqu'à 10 vendeurs** par entreprise).",
+    )
+    is_featured = models.BooleanField(default=False, verbose_name="Mis en avant", help_text="Met la carte du plan en valeur sur la page Tarifs.")
+    order = models.PositiveSmallIntegerField(default=0, verbose_name="Ordre d'affichage", help_text="Le plus petit s'affiche en premier.")
+    is_active = models.BooleanField(
+        default=True, verbose_name="Actif",
+        help_text="Décoché : le plan n'est plus proposé aux nouveaux clients, mais les entreprises déjà abonnées le conservent.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Créé le")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="Modifié le")
+
+    class Meta:
+        verbose_name = "Plan d'abonnement"
+        verbose_name_plural = "Plans d'abonnement"
+        ordering = ['order', 'id']
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        super().clean()
+        if self.price_monthly is None and self.price_annual is None:
+            raise ValidationError("Renseignez au moins un prix (mensuel et/ou annuel).")
+
+    def price_for(self, period):
+        return self.price_monthly if period == 'monthly' else self.price_annual
+
+    @property
+    def periods(self):
+        """Périodicités effectivement proposées (celles qui ont un prix)."""
+        return [period for period in PLAN_PERIODS if self.price_for(period) is not None]
+
+    @property
+    def features_list(self):
+        return [line.strip() for line in self.features.splitlines() if line.strip()]
+
+    @property
+    def agents_text(self):
+        if self.agents_label.strip():
+            return self.agents_label.strip()
+        if self.max_agents is None:
+            return "Vendeurs illimités"
+        return f"Jusqu'à {self.max_agents} vendeurs actifs"
+
+    @property
+    def offer_codes(self):
+        """Tous les codes d'abonnement pouvant référencer ce plan (y compris les anciens alias)."""
+        codes = [f"{self.code}_{period}" for period in PLAN_PERIODS]
+        codes += [alias for alias, target in LEGACY_PLAN_ALIASES.items() if split_plan_code(target)[0] == self.code]
+        return codes
+
+    @property
+    def subscribers_count(self):
+        """Nombre d'abonnements et de paiements qui référencent ce plan."""
+        codes = self.offer_codes
+        return (
+            Subscription.objects.filter(plan__in=codes).count()
+            + SubscriptionPayment.objects.filter(plan__in=codes).count()
+        )
+
+    def display_price(self, period, currency):
+        """Prix formaté pour l'affichage dans une devise (le paiement reste en FCFA)."""
+        xof = self.price_for(period)
+        if xof is None:
+            return None
+        if currency == 'EUR':
+            return (xof / XOF_PER_EUR).quantize(Decimal('0.01'))
+        if currency == 'USD':
+            return (xof / XOF_PER_USD).quantize(Decimal('0.01'))
+        return xof
+
+
+def canonical_plan_code(code):
+    """Convertit un ancien code (monthly, annual, test) en code actuel."""
+    code = code or ''
+    return LEGACY_PLAN_ALIASES.get(code, code)
+
+
+def split_plan_code(code):
+    """'essential_monthly' -> ('essential', 'monthly'). Retourne (None, None) si le code est invalide."""
+    tier, _, period = canonical_plan_code(code).rpartition('_')
+    if tier and period in PLAN_PERIODS:
+        return tier, period
+    return None, None
+
+
+class PlanOffer:
+    """Une formule achetable : un plan + une périodicité (ex : Essentiel — Mensuel)."""
+
+    def __init__(self, plan, period):
+        self.plan = plan
+        self.period = period
+
+    @property
+    def code(self):
+        return f"{self.plan.code}_{self.period}"
+
+    @property
+    def price(self):
+        return self.plan.price_for(self.period)
+
+    @property
+    def label(self):
+        return f"{self.plan.name} — {PLAN_PERIODS[self.period]['label']}"
+
+    @property
+    def days(self):
+        return PLAN_PERIODS[self.period]['days']
+
+    @property
+    def period_label(self):
+        return PLAN_PERIODS[self.period]['period_label']
+
+    @property
+    def is_purchasable(self):
+        return bool(self.plan.is_active and self.price)
+
+    @property
+    def savings(self):
+        """Économie (FCFA) d'un paiement annuel par rapport à 12 mois en mensuel, ou None."""
+        if self.period != 'annual' or self.plan.price_monthly is None or self.price is None:
+            return None
+        saving = self.plan.price_monthly * 12 - self.price
+        return saving if saving > 0 else None
+
+
+def get_offer(code, only_active=False):
+    """Retrouve la formule correspondant à un code d'abonnement (ou None).
+    only_active=True : refuse les plans désactivés."""
+    tier_code, period = split_plan_code(code)
+    if not tier_code:
+        return None
+    plan = SubscriptionPlan.objects.filter(code=tier_code).first()
+    if plan is None or plan.price_for(period) is None:
+        return None
+    offer = PlanOffer(plan, period)
+    if only_active and not offer.is_purchasable:
+        return None
+    return offer
+
+
+def list_offers(only_active=True):
+    """Toutes les formules proposées, dans l'ordre d'affichage (plan par plan, mensuel puis annuel)."""
+    plans = SubscriptionPlan.objects.all()
+    if only_active:
+        plans = plans.filter(is_active=True)
+    offers = []
+    for plan in plans:
+        for period in plan.periods:
+            offers.append(PlanOffer(plan, period))
+    return offers
+
+
+def suggest_upgrade_plan(current_limit):
+    """Plan actif le plus proche offrant plus de vendeurs que `current_limit` (ou None)."""
+    candidates = [
+        plan for plan in SubscriptionPlan.objects.filter(is_active=True)
+        if plan.max_agents is None or (current_limit is not None and plan.max_agents > current_limit)
+    ]
+    if not candidates:
+        return None
+    return min(candidates, key=lambda plan: (float('inf') if plan.max_agents is None else plan.max_agents, plan.order, plan.id))
+
+
+def agent_limit_error_message(plan, limit, current_count=None):
+    """Message affiché quand l'entreprise atteint son plafond de vendeurs."""
+    name = plan.name if plan else "actuel"
+    message = f"Limite atteinte : le plan {name} autorise au maximum {limit} vendeurs. "
+    if current_count is not None:
+        message += f"Votre entreprise compte actuellement {current_count} vendeur(s). "
+    upgrade = suggest_upgrade_plan(limit)
+    if upgrade:
+        message += f"Pour ajouter des vendeurs supplémentaires, passez au plan {upgrade.name}."
+    else:
+        message += "Pour ajouter des vendeurs supplémentaires, contactez-nous."
+    return message
+
+
+# ═══════════════════════════════════════════════════════════════
 # Abonnement de l'entreprise (essai gratuit de 7 jours + plan payant)
 # ═══════════════════════════════════════════════════════════════
 
 class Subscription(models.Model):
     """Un seul abonnement par entreprise : suit l'essai gratuit, les codes promo et l'accès payant."""
     company = models.OneToOneField(User, on_delete=models.CASCADE, related_name='subscription', verbose_name="Entreprise")
-    plan = models.CharField(max_length=30, choices=SUBSCRIPTION_PLAN_CHOICES, verbose_name="Plan choisi")
+    plan = models.CharField(max_length=30, verbose_name="Plan choisi")
     trial_end_date = models.DateTimeField(verbose_name="Fin de l'essai gratuit")
     # Date jusqu'à laquelle l'accès payant est valide (rempli/étendu à chaque paiement réussi)
     active_until = models.DateTimeField(null=True, blank=True, verbose_name="Accès payant valide jusqu'au")
@@ -648,8 +823,27 @@ class Subscription(models.Model):
         return f"Abonnement {self.get_plan_display()} — {self.company.company_name}"
 
     @property
+    def offer(self):
+        """Formule (plan + périodicité) correspondant au code `plan`, ou None. Mis en cache par instance."""
+        cached = getattr(self, '_offer_cache', None)
+        if cached is None or cached[0] != self.plan:
+            cached = (self.plan, get_offer(self.plan))
+            self._offer_cache = cached
+        return cached[1]
+
+    @property
+    def plan_tier(self):
+        offer = self.offer
+        return offer.plan if offer else None
+
+    def get_plan_display(self):
+        offer = self.offer
+        return offer.label if offer else (self.plan or "—")
+
+    @property
     def price(self):
-        return SUBSCRIPTION_PLAN_PRICES.get(self.plan, Decimal('0'))
+        offer = self.offer
+        return offer.price if offer and offer.price is not None else Decimal('0')
 
     @property
     def promo_active_until(self):
@@ -721,17 +915,17 @@ class Subscription(models.Model):
 
     @property
     def is_business_plan(self):
-        """Retourne True si l'entreprise est sur le plan Business."""
-        return self.plan in ('business_monthly', 'business_annual')
+        """Conservé pour compatibilité : True si le plan n'a pas de plafond de vendeurs."""
+        return self.max_agents_allowed is None
 
     @property
     def max_agents_allowed(self):
-        """Nombre maximal de vendeurs autorisés :
-        - Plan Essentiel (et essais/anciens plans par défaut) : 10
-        - Plan Business : None (illimité / plus de 10)"""
-        if self.is_business_plan:
-            return None
-        return 10
+        """Nombre maximal de vendeurs autorisés par le plan (None = illimité).
+        Si le plan est introuvable (anciennes données), la limite par défaut s'applique."""
+        plan = self.plan_tier
+        if plan is None:
+            return DEFAULT_MAX_AGENTS
+        return plan.max_agents
 
     def can_add_agent(self):
         """Vérifie si l'entreprise a le droit d'ajouter un nouveau vendeur selon son plan."""
@@ -740,22 +934,18 @@ class Subscription(models.Model):
             return True, None
         current_count = self.company.agents.count()
         if current_count >= limit:
-            return False, (
-                f"Limite atteinte : le plan Essentiel autorise au maximum {limit} vendeurs. "
-                f"Votre entreprise compte actuellement {current_count} vendeur(s). "
-                f"Pour ajouter des vendeurs supplémentaires, passez au plan Business."
-            )
+            return False, agent_limit_error_message(self.plan_tier, limit, current_count)
         return True, None
 
     def extend_after_payment(self):
-        """Étend l'accès payant d'une période (30 jours pour le mensuel/test, 365 pour l'annuel)
+        """Étend l'accès payant d'une période (30 jours pour le mensuel, 365 pour l'annuel)
         et réactive automatiquement le compte de l'entreprise s'il était désactivé.
         Repart de la date d'expiration actuelle si elle est encore dans le futur (paiement en avance),
         sinon repart de maintenant."""
         now = timezone.now()
         base = self.active_until if (self.active_until and self.active_until > now) else now
-        is_annual = self.plan in ('annual', 'essential_annual', 'business_annual')
-        delta_days = 365 if is_annual else 30
+        period = split_plan_code(self.plan)[1] or 'monthly'
+        delta_days = PLAN_PERIODS[period]['days']
         self.active_until = base + timezone.timedelta(days=delta_days)
         self.save(update_fields=['plan', 'active_until', 'updated_at'])
         if self.company_id and not self.company.is_active:
@@ -776,7 +966,7 @@ class SubscriptionPayment(models.Model):
     ]
 
     company = models.ForeignKey(User, on_delete=models.CASCADE, related_name='subscription_payments', verbose_name="Entreprise")
-    plan = models.CharField(max_length=30, choices=SUBSCRIPTION_PLAN_CHOICES, verbose_name="Plan payé")
+    plan = models.CharField(max_length=30, verbose_name="Plan payé")
     amount = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Montant (FCFA)")
     transaction_id = models.CharField(max_length=100, unique=True, verbose_name="ID de transaction interne")
     provider_token = models.CharField(max_length=150, blank=True, db_index=True, verbose_name="Token MoneyFusion (tokenPay)")
@@ -788,6 +978,10 @@ class SubscriptionPayment(models.Model):
 
     def __str__(self):
         return f"Paiement {self.transaction_id} — {self.company.company_name} ({self.get_status_display()})"
+
+    def get_plan_display(self):
+        offer = get_offer(self.plan)
+        return offer.label if offer else (self.plan or "—")
 
     class Meta:
         verbose_name = "Paiement d'abonnement"

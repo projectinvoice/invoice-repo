@@ -53,6 +53,12 @@ urlpatterns = [
     path('admin-tools/promo-codes/', invoice_views.promo_codes_admin, name='promo_codes_admin'),
     path('admin-tools/promo-codes/create/', invoice_views.create_promo_code, name='create_promo_code'),
     path('admin-tools/promo-codes/<int:promo_id>/toggle/', invoice_views.toggle_promo_code, name='toggle_promo_code'),
+
+    # Gestion des plans d'abonnement (réservé au staff, comme les codes promo)
+    path('admin-tools/plans/', invoice_views.plans_admin, name='plans_admin'),
+    path('admin-tools/plans/save/', invoice_views.save_plan, name='save_plan'),
+    path('admin-tools/plans/<int:plan_id>/toggle/', invoice_views.toggle_plan, name='toggle_plan'),
+    path('admin-tools/plans/<int:plan_id>/delete/', invoice_views.delete_plan, name='delete_plan'),
     
     # List views for all entities
     path('list-agents/', invoice_views.list_agents, name='list_agents'),

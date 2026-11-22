@@ -297,11 +297,11 @@ class OfficialPricingAndSellerLimitsTests(TestCase):
         """Vérifie que les tarifs officiels sont exactement ceux exigés :
         - Essentiel : 6 000 FCFA/mois, 50 000 FCFA/an
         - Business : 8 000 FCFA/mois, 60 000 FCFA/an"""
-        from .models import SUBSCRIPTION_PLAN_PRICES
-        self.assertEqual(SUBSCRIPTION_PLAN_PRICES['essential_monthly'], Decimal('6000'))
-        self.assertEqual(SUBSCRIPTION_PLAN_PRICES['essential_annual'], Decimal('50000'))
-        self.assertEqual(SUBSCRIPTION_PLAN_PRICES['business_monthly'], Decimal('8000'))
-        self.assertEqual(SUBSCRIPTION_PLAN_PRICES['business_annual'], Decimal('60000'))
+        from .models import get_offer
+        self.assertEqual(get_offer('essential_monthly').price, Decimal('6000'))
+        self.assertEqual(get_offer('essential_annual').price, Decimal('50000'))
+        self.assertEqual(get_offer('business_monthly').price, Decimal('8000'))
+        self.assertEqual(get_offer('business_annual').price, Decimal('60000'))
 
     def test_essential_plan_blocks_eleventh_seller(self):
         """Le plan Essentiel autorise jusqu'à 10 vendeurs et refuse le 11e côté serveur."""
@@ -376,9 +376,10 @@ class OfficialPricingAndSellerLimitsTests(TestCase):
 
         # Présence de la FAQ et des 7 questions fondamentales
         self.assertIn("Foire aux questions", content)
-        self.assertIn("Quelle est la différence entre les plans Essentiel et Business ?", content)
+        # (la FAQ est désormais générique : elle ne cite plus de plans ni de limites en dur)
+        self.assertIn("Quelle est la différence entre nos plans ?", content)
         self.assertIn("Qui paie l'abonnement ?", content)
-        self.assertIn("onzième vendeur", content)
+        self.assertIn("nombre maximal de vendeurs", content)
 
     def test_pricing_page_currency_context(self):
         """La page de tarification respecte le paramètre de devise ou la devise de l'entreprise."""

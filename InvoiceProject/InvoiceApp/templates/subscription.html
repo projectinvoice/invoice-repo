@@ -201,15 +201,15 @@
         <div class="section-title">Sélectionner une formule d'abonnement</div>
         <div style="font-size:13px; color:var(--text-muted); margin-top:-6px; margin-bottom:18px;">
             Votre entreprise compte actuellement <strong>{{ current_agents_count }} vendeur{{ current_agents_count|pluralize }}</strong>.
-            Le plan Essentiel couvre jusqu'à 10 vendeurs. Au-delà, optez pour le plan Business.
+            Chaque formule indique le nombre maximal de vendeurs autorisé : choisissez celle qui correspond à la taille de votre équipe.
         </div>
 
         <div class="plans-grid">
             {% for plan in plans %}
-                <div class="plan-card {% if subscription.plan == plan.code or subscription.plan == 'monthly' and plan.code == 'essential_monthly' or subscription.plan == 'annual' and plan.code == 'essential_annual' %}current{% endif %}">
+                <div class="plan-card {% if current_plan_code == plan.code %}current{% endif %}">
                     <div class="plan-name">
                         {{ plan.label }}
-                        {% if subscription.plan == plan.code or subscription.plan == 'monthly' and plan.code == 'essential_monthly' or subscription.plan == 'annual' and plan.code == 'essential_annual' %}
+                        {% if current_plan_code == plan.code %}
                             <span class="plan-badge">Plan actuel</span>
                         {% elif plan.badge %}
                             <span class="plan-badge" style="background:rgba(5,150,105,0.12); color:var(--emerald);">{{ plan.badge }}</span>

@@ -1,11 +1,11 @@
-{% load static %}
+{% load static custom_filters %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tarifs &amp; Abonnements — MerchandBlock</title>
-    <meta name="description" content="Découvrez les offres MerchandBlock : Plan Essentiel (jusqu'à 10 vendeurs) et Plan Business (plus de 10 vendeurs). Facturation mensuelle ou annuelle.">
+    <meta name="description" content="Découvrez les offres MerchandBlock, adaptées à la taille de votre équipe commerciale. Facturation mensuelle ou annuelle.">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
 
@@ -298,7 +298,7 @@
            ========================================================================== */
         .pricing-grid {
             display: grid;
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
             gap: 28px;
             max-width: 960px;
             margin: 24px auto 48px;
@@ -708,90 +708,55 @@
                 <div class="control-pill-box" id="periodSelector">
                     <button type="button" class="control-pill-btn active" data-period="monthly">Facturation mensuelle</button>
                     <button type="button" class="control-pill-btn" data-period="annual">
-                        Facturation annuelle <span class="save-badge">Économisez ~17%</span>
+                        Facturation annuelle{% if best_saving_percent %} <span class="save-badge">Économisez jusqu'à {{ best_saving_percent }}%</span>{% endif %}
                     </button>
                 </div>
             </div>
         </section>
 
-        <!-- CARTES DES PLANS -->
-        <div class="pricing-grid">
-            <!-- CARTE PLAN ESSENTIEL -->
-            <div class="pricing-card">
-                <div class="card-plan-name">Plan Essentiel</div>
+        <!-- CARTES DES PLANS (générées depuis les plans d'abonnement actifs de l'administration) -->
+        {% if pricing_plans %}
+        <div class="pricing-grid"{% if pricing_plans|length > 2 %} style="max-width:1120px;"{% endif %}>
+            {% for plan in pricing_plans %}
+            <div class="pricing-card{% if plan.is_featured %} featured{% endif %}">
+                {% if plan.is_featured and plan.badge %}<div class="featured-tag">{{ plan.badge }}</div>{% endif %}
+                <div class="card-plan-name">Plan {{ plan.name }}</div>
+                {% if plan.target %}
                 <div class="card-plan-target">
-                    Conçu pour les PME, grossistes et dépôts gérant une équipe commerciale de 10 vendeurs ou moins.
+                    {{ plan.target }}
                 </div>
+                {% endif %}
 
-                <div class="plan-seller-limit-badge limit-essential">
-                    Jusqu'à 10 vendeurs actifs
+                <div class="plan-seller-limit-badge {% if plan.is_featured %}limit-business{% else %}limit-essential{% endif %}">
+                    {{ plan.agents_text }}
                 </div>
 
                 <div class="price-box">
                     <div>
-                        <span class="price-amount" id="priceEssential">6 000</span>
-                        <span class="price-currency" id="currencySymbolEssential">FCFA</span>
-                        <span class="price-period" id="periodLabelEssential">/ mois</span>
+                        <span class="price-amount" id="price-{{ plan.code }}">{{ plan.price_monthly|default:plan.price_annual }}</span>
+                        <span class="price-currency" id="symbol-{{ plan.code }}">FCFA</span>
+                        <span class="price-period" id="period-{{ plan.code }}">/ mois</span>
                     </div>
-                    <div class="price-alt-note" id="altPriceEssential">Soit 50 000 FCFA / an en paiement annuel</div>
+                    <div class="price-alt-note" id="alt-{{ plan.code }}"></div>
                 </div>
 
                 <ul class="features-list">
-                    <li><span class="check-icon">✓</span> <span><strong>Jusqu'à 10 vendeurs</strong> par entreprise</span></li>
-                    <li><span class="check-icon">✓</span> <span>Facturation commerciale &amp; export PDF illimités</span></li>
-                    <li><span class="check-icon">✓</span> <span>Gestion de stock &amp; alertes de rupture</span></li>
-                    <li><span class="check-icon">✓</span> <span>Bons de chargement et suivi des retours véhicules</span></li>
-                    <li><span class="check-icon">✓</span> <span>Gestion des clients et suivi des impayés</span></li>
-                    <li><span class="check-icon">✓</span> <span>Gestion des approvisionnements &amp; fournisseurs</span></li>
-                    <li><span class="check-icon">✓</span> <span>Tableau de bord analytique de chiffre d'affaires</span></li>
-                    <li><span class="check-icon">✓</span> <span>Portail mobile dédié aux vendeurs</span></li>
+                    {% for feature in plan.features %}
+                    <li><span class="check-icon">✓</span> <span>{{ feature|feature_html }}</span></li>
+                    {% endfor %}
                 </ul>
 
                 {% if is_authenticated %}
-                    <a href="{% url 'subscription' %}" class="btn btn-ghost card-btn">Choisir le plan Essentiel</a>
+                    <a href="{% url 'subscription' %}" class="btn {% if plan.is_featured %}btn-primary{% else %}btn-ghost{% endif %} card-btn">Choisir le plan {{ plan.name }}</a>
                 {% else %}
-                    <a href="{% url 'register' %}" class="btn btn-ghost card-btn">Démarrer l'essai Essentiel (7j gratuits)</a>
+                    <a href="{% url 'register' %}" class="btn {% if plan.is_featured %}btn-primary{% else %}btn-ghost{% endif %} card-btn">Démarrer l'essai {{ plan.name }} (7j gratuits)</a>
                 {% endif %}
             </div>
-
-            <!-- CARTE PLAN BUSINESS -->
-            <div class="pricing-card featured">
-                <div class="featured-tag">Équipes en croissance</div>
-                <div class="card-plan-name">Plan Business</div>
-                <div class="card-plan-target">
-                    Idéal pour les distributeurs et réseaux commerciaux disposant d'une flotte de plus de 10 vendeurs.
-                </div>
-
-                <div class="plan-seller-limit-badge limit-business">
-                    Plus de 10 vendeurs (vendeurs illimités)
-                </div>
-
-                <div class="price-box">
-                    <div>
-                        <span class="price-amount" id="priceBusiness">8 000</span>
-                        <span class="price-currency" id="currencySymbolBusiness">FCFA</span>
-                        <span class="price-period" id="periodLabelBusiness">/ mois</span>
-                    </div>
-                    <div class="price-alt-note" id="altPriceBusiness">Soit 60 000 FCFA / an en paiement annuel</div>
-                </div>
-
-                <ul class="features-list">
-                    <li><span class="check-icon">✓</span> <span><strong>Plus de 10 vendeurs autorisés</strong> (sans plafond)</span></li>
-                    <li><span class="check-icon">✓</span> <span><strong>Toutes les fonctionnalités</strong> du plan Essentiel</span></li>
-                    <li><span class="check-icon">✓</span> <span>Gestion de flotte d'engins &amp; attributions multi-véhicules</span></li>
-                    <li><span class="check-icon">✓</span> <span>Rôles d'agents personnalisés et permissions avancées</span></li>
-                    <li><span class="check-icon">✓</span> <span>Suivi consolidé des performances des commerciaux</span></li>
-                    <li><span class="check-icon">✓</span> <span>Historique multi-fournisseurs et exports complets</span></li>
-                    <li><span class="check-icon">✓</span> <span>Support technique prioritaire</span></li>
-                </ul>
-
-                {% if is_authenticated %}
-                    <a href="{% url 'subscription' %}" class="btn btn-primary card-btn">Choisir le plan Business</a>
-                {% else %}
-                    <a href="{% url 'register' %}" class="btn btn-primary card-btn">Démarrer l'essai Business (7j gratuits)</a>
-                {% endif %}
-            </div>
+            {% endfor %}
         </div>
+        {% else %}
+        <div class="currency-notice"><div>Aucun plan n'est proposé pour le moment. Contactez-nous pour connaître nos offres.</div></div>
+        {% endif %}
 
         <!-- Notification de Transparence Multidevise -->
         <div class="currency-notice">
@@ -803,7 +768,8 @@
             </div>
         </div>
 
-        <!-- TABLEAU COMPARATIF -->
+        <!-- TABLEAU COMPARATIF (généré depuis les plans actifs) -->
+        {% if pricing_plans %}
         <section class="comparison-section">
             <h2 class="comparison-title">Comparatif détaillé des offres</h2>
             <p class="comparison-sub">Toutes les fonctionnalités indispensables pour piloter votre activité commerciale de bout en bout.</p>
@@ -813,65 +779,39 @@
                     <thead>
                         <tr>
                             <th>Fonctionnalité</th>
-                            <th class="center col-plan-head">Essentiel</th>
-                            <th class="center col-plan-head" style="color:var(--mb-orange);">Business</th>
+                            {% for plan in pricing_plans %}
+                            <th class="center col-plan-head"{% if plan.is_featured %} style="color:var(--mb-orange);"{% endif %}>{{ plan.name }}</th>
+                            {% endfor %}
                         </tr>
                     </thead>
                     <tbody>
                         <tr>
                             <td><strong>Nombre de vendeurs actifs</strong></td>
-                            <td class="center">10 maximum</td>
-                            <td class="center"><strong>Plus de 10 (illimité)</strong></td>
+                            {% for plan in pricing_plans %}<td class="center">{{ plan.agents_text }}</td>{% endfor %}
                         </tr>
                         <tr>
                             <td><strong>Tarif mensuel de base</strong></td>
-                            <td class="center">6 000 FCFA / mois</td>
-                            <td class="center">8 000 FCFA / mois</td>
+                            {% for plan in pricing_plans %}<td class="center">{% if plan.price_monthly %}{{ plan.price_monthly }} FCFA / mois{% else %}—{% endif %}</td>{% endfor %}
                         </tr>
                         <tr>
                             <td><strong>Tarif annuel de base</strong></td>
-                            <td class="center">50 000 FCFA / an</td>
-                            <td class="center">60 000 FCFA / an</td>
+                            {% for plan in pricing_plans %}<td class="center">{% if plan.price_annual %}{{ plan.price_annual }} FCFA / an{% else %}—{% endif %}</td>{% endfor %}
                         </tr>
                         <tr>
-                            <td>Facturation commerciale &amp; PDF personnalisés</td>
-                            <td class="center">Illimité</td>
-                            <td class="center">Illimité</td>
-                        </tr>
-                        <tr>
-                            <td>Gestion du stock &amp; alertes de seuils</td>
-                            <td class="center">Inclus</td>
-                            <td class="center">Inclus</td>
-                        </tr>
-                        <tr>
-                            <td>Bons de chargement et retours</td>
-                            <td class="center">Inclus</td>
-                            <td class="center">Inclus</td>
-                        </tr>
-                        <tr>
-                            <td>Suivi des règlements &amp; impayés clients</td>
-                            <td class="center">Inclus</td>
-                            <td class="center">Inclus</td>
-                        </tr>
-                        <tr>
-                            <td>Espace mobile dédié aux vendeurs</td>
-                            <td class="center">Inclus</td>
-                            <td class="center">Inclus</td>
-                        </tr>
-                        <tr>
-                            <td>Gestion de flotte d'engins / véhicules</td>
-                            <td class="center">Standard</td>
-                            <td class="center">Avancée</td>
-                        </tr>
-                        <tr>
-                            <td>Support technique</td>
-                            <td class="center">Standard</td>
-                            <td class="center"><strong>Prioritaire</strong></td>
+                            <td><strong>Fonctionnalités incluses</strong></td>
+                            {% for plan in pricing_plans %}
+                            <td style="text-align:left; vertical-align:top;">
+                                <ul style="margin:0; padding-left:18px;">
+                                    {% for feature in plan.features %}<li>{{ feature|feature_html }}</li>{% endfor %}
+                                </ul>
+                            </td>
+                            {% endfor %}
                         </tr>
                     </tbody>
                 </table>
             </div>
         </section>
+        {% endif %}
 
         <!-- FAQ -->
         <section class="faq-section">
@@ -880,11 +820,9 @@
 
             <div class="faq-list">
                 <div class="faq-card">
-                    <div class="faq-q">1. Quelle est la différence entre les plans Essentiel et Business ?</div>
+                    <div class="faq-q">1. Quelle est la différence entre nos plans ?</div>
                     <div class="faq-a">
-                        La différence principale réside dans <strong>la taille de votre équipe commerciale</strong> :
-                        le plan <strong>Essentiel</strong> est conçu pour les entreprises comptant jusqu'à <strong>10 vendeurs</strong>.
-                        Le plan <strong>Business</strong> est dimensionné pour les entreprises disposant de <strong>plus de 10 vendeurs</strong>, avec un support prioritaire.
+                        La différence principale réside dans <strong>la taille de votre équipe commerciale</strong> et dans les fonctionnalités incluses : {% for plan in pricing_plans %}<strong>{{ plan.name }}</strong> : {{ plan.agents_text|lower }}{% if not forloop.last %} ; {% endif %}{% endfor %}. Le détail de chaque plan est présenté dans le comparatif ci-dessus.
                     </div>
                 </div>
 
@@ -896,24 +834,23 @@
                 </div>
 
                 <div class="faq-card">
-                    <div class="faq-q">3. Que se passe-t-il lorsqu'une entreprise souhaite ajouter un onzième vendeur ?</div>
+                    <div class="faq-q">3. Que se passe-t-il lorsque mon entreprise atteint le nombre maximal de vendeurs de son plan ?</div>
                     <div class="faq-a">
-                        Si votre entreprise est sur le plan <strong>Essentiel</strong>, l'ajout d'un 11e vendeur vous invite à passer au plan <strong>Business</strong>. Vos vendeurs déjà enregistrés restent actifs et aucune donnée n'est supprimée.
+                        L'ajout d'un vendeur supplémentaire vous invite à passer à un <strong>plan supérieur</strong>. Vos vendeurs déjà enregistrés restent actifs et aucune donnée n'est supprimée.
                     </div>
                 </div>
 
                 <div class="faq-card">
-                    <div class="faq-q">4. Peut-on passer du plan Essentiel au plan Business à tout moment ?</div>
+                    <div class="faq-q">4. Peut-on changer de plan à tout moment ?</div>
                     <div class="faq-a">
-                        <strong>Oui, immédiatement</strong>. Depuis votre espace <em>Mon Abonnement</em>, vous pouvez souscrire au plan Business en choisissant la formule mensuelle ou annuelle. Le nouvel abonnement débloque aussitôt le plafond de vendeurs.
+                        <strong>Oui, immédiatement</strong>. Depuis votre espace <em>Mon Abonnement</em>, vous pouvez souscrire à un autre plan en choisissant la formule mensuelle ou annuelle. Le nouvel abonnement s'applique aussitôt, plafond de vendeurs compris.
                     </div>
                 </div>
 
                 <div class="faq-card">
                     <div class="faq-q">5. Quelle est la différence entre un paiement mensuel et annuel ?</div>
                     <div class="faq-a">
-                        Le paiement mensuel offre un accès pour 30 jours (6 000 FCFA pour Essentiel, 8 000 FCFA pour Business).
-                        Le paiement annuel offre un accès de 365 jours complets (50 000 FCFA pour Essentiel, 60 000 FCFA pour Business), soit près de 2 mois d'économie sur l'année.
+                        Le paiement mensuel offre un accès pour <strong>30 jours</strong>{% if faq_monthly_summary %} ({{ faq_monthly_summary }}){% endif %}. Le paiement annuel offre un accès de <strong>365 jours</strong> complets{% if faq_annual_summary %} ({{ faq_annual_summary }}){% endif %}, soit une économie par rapport à douze paiements mensuels.
                     </div>
                 </div>
 
@@ -975,39 +912,26 @@
         </div>
     </footer>
 
+    {{ plans_data|json_script:"plans-data" }}
     <script>
-        const plansData = {
-            essential: {
-                XOF: { monthly: '6 000', annual: '50 000', symbol: 'FCFA', altAnnual: 'Soit 50 000 FCFA / an en paiement annuel', altMonthly: 'Soit 6 000 FCFA / mois en paiement mensuel' },
-                EUR: { monthly: '9.15', annual: '76.22', symbol: '€', altAnnual: 'Soit ~76,22 € / an (50 000 FCFA)', altMonthly: 'Soit ~9,15 € / mois (6 000 FCFA)' },
-                USD: { monthly: '10.00', annual: '83.33', symbol: '$', altAnnual: 'Soit ~$83.33 / an (50 000 FCFA)', altMonthly: 'Soit ~$10.00 / mois (6 000 FCFA)' }
-            },
-            business: {
-                XOF: { monthly: '8 000', annual: '60 000', symbol: 'FCFA', altAnnual: 'Soit 60 000 FCFA / an en paiement annuel', altMonthly: 'Soit 8 000 FCFA / mois en paiement mensuel' },
-                EUR: { monthly: '12.20', annual: '91.47', symbol: '€', altAnnual: 'Soit ~91,47 € / an (60 000 FCFA)', altMonthly: 'Soit ~12,20 € / mois (8 000 FCFA)' },
-                USD: { monthly: '13.33', annual: '100.00', symbol: '$', altAnnual: 'Soit ~$100.00 / an (60 000 FCFA)', altMonthly: 'Soit ~$13.33 / mois (8 000 FCFA)' }
-            }
-        };
+        const plansData = JSON.parse(document.getElementById('plans-data').textContent);
 
         let currentCurrency = '{{ selected_currency|default:"XOF" }}';
         let currentPeriod = 'monthly';
 
         function updatePricingDisplay() {
-            const ess = plansData.essential[currentCurrency] || plansData.essential['XOF'];
-            const bus = plansData.business[currentCurrency] || plansData.business['XOF'];
+            plansData.forEach(function (plan) {
+                const info = plan.prices[currentCurrency] || plan.prices['XOF'];
+                let period = currentPeriod;
+                // Plan proposé dans une seule périodicité : on affiche celle qui existe.
+                if (!info[period]) { period = (period === 'monthly') ? 'annual' : 'monthly'; }
+                const isAnnual = period === 'annual';
 
-            const isAnnual = currentPeriod === 'annual';
-            const periodSuffix = isAnnual ? '/ an' : '/ mois';
-
-            document.getElementById('priceEssential').textContent = isAnnual ? ess.annual : ess.monthly;
-            document.getElementById('currencySymbolEssential').textContent = ess.symbol;
-            document.getElementById('periodLabelEssential').textContent = periodSuffix;
-            document.getElementById('altPriceEssential').textContent = isAnnual ? ess.altMonthly : ess.altAnnual;
-
-            document.getElementById('priceBusiness').textContent = isAnnual ? bus.annual : bus.monthly;
-            document.getElementById('currencySymbolBusiness').textContent = bus.symbol;
-            document.getElementById('periodLabelBusiness').textContent = periodSuffix;
-            document.getElementById('altPriceBusiness').textContent = isAnnual ? bus.altMonthly : bus.altAnnual;
+                document.getElementById('price-' + plan.code).textContent = info[period];
+                document.getElementById('symbol-' + plan.code).textContent = info.symbol;
+                document.getElementById('period-' + plan.code).textContent = isAnnual ? '/ an' : '/ mois';
+                document.getElementById('alt-' + plan.code).textContent = isAnnual ? info.altMonthly : info.altAnnual;
+            });
         }
 
         document.querySelectorAll('#currencySelector .control-pill-btn').forEach(btn => {

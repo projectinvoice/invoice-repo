@@ -1,3 +1,4 @@
+{% load custom_filters %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -541,46 +542,18 @@
                         <div class="step-hint">7 jours d'essai gratuit inclus sur toutes les formules.</div>
 
                         <div class="form-group plan-choice-group">
+                            {% for offer in plan_offers %}
                             <label class="plan-choice">
-                                <input type="radio" name="subscription_plan" value="essential_monthly" checked>
+                                <input type="radio" name="subscription_plan" value="{{ offer.code }}"{% if forloop.first %} checked{% endif %}>
                                 <span class="plan-choice-card">
                                     <div>
-                                        <span class="plan-choice-title">Essentiel — Mensuel</span>
-                                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Jusqu'à 10 vendeurs actifs</div>
+                                        <span class="plan-choice-title">{{ offer.label }}{% if offer.savings %} <span class="plan-choice-badge">Économie</span>{% endif %}</span>
+                                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">{{ offer.plan.agents_text }}</div>
                                     </div>
-                                    <span class="plan-choice-price">6 000 FCFA<span class="plan-choice-period">/mois</span></span>
+                                    <span class="plan-choice-price">{{ offer.price|space_thousands }} FCFA<span class="plan-choice-period">/{% if offer.period == 'annual' %}an{% else %}mois{% endif %}</span></span>
                                 </span>
                             </label>
-                            <label class="plan-choice">
-                                <input type="radio" name="subscription_plan" value="essential_annual">
-                                <span class="plan-choice-card">
-                                    <div>
-                                        <span class="plan-choice-title">Essentiel — Annuel <span class="plan-choice-badge">Économie</span></span>
-                                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Jusqu'à 10 vendeurs actifs</div>
-                                    </div>
-                                    <span class="plan-choice-price">50 000 FCFA<span class="plan-choice-period">/an</span></span>
-                                </span>
-                            </label>
-                            <label class="plan-choice">
-                                <input type="radio" name="subscription_plan" value="business_monthly">
-                                <span class="plan-choice-card">
-                                    <div>
-                                        <span class="plan-choice-title">Business — Mensuel</span>
-                                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Plus de 10 vendeurs (illimité)</div>
-                                    </div>
-                                    <span class="plan-choice-price">8 000 FCFA<span class="plan-choice-period">/mois</span></span>
-                                </span>
-                            </label>
-                            <label class="plan-choice">
-                                <input type="radio" name="subscription_plan" value="business_annual">
-                                <span class="plan-choice-card">
-                                    <div>
-                                        <span class="plan-choice-title">Business — Annuel <span class="plan-choice-badge">Économie</span></span>
-                                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">Plus de 10 vendeurs (illimité)</div>
-                                    </div>
-                                    <span class="plan-choice-price">60 000 FCFA<span class="plan-choice-period">/an</span></span>
-                                </span>
-                            </label>
+                            {% endfor %}
                         </div>
 
                         <div class="form-group" style="margin-top:16px;">

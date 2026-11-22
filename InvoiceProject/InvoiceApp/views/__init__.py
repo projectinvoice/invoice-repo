@@ -6,7 +6,7 @@ continue de fonctionner sans aucune modification.
 """
 
 from .auth import landing, _send_activation_email, register_company, login_view, forgot_password, reset_password_confirm, activate_account, resend_activation_email, change_password, delete_account, logout_view
-from .subscription import _moneyfusion_configured, subscription_page, apply_promo_code, promo_codes_admin, create_promo_code, toggle_promo_code, initiate_subscription_payment, _verify_and_apply_payment, moneyfusion_webhook, moneyfusion_return
+from .subscription import _moneyfusion_configured, subscription_page, apply_promo_code, promo_codes_admin, create_promo_code, toggle_promo_code, plans_admin, save_plan, toggle_plan, delete_plan, initiate_subscription_payment, _verify_and_apply_payment, moneyfusion_webhook, moneyfusion_return
 from .dashboard import MONTH_LABELS_FR, _monthly_revenue, _sales_breakdown_by_product, _revenue_by_period, _top_products, _agents_performance, dashboard, api_dashboard_ca
 from .company import company_settings
 from .agents import manage_agent_roles, list_agents, list_engines, add_agent_role, delete_agent_role, add_agent, delete_agent, add_engine, delete_engine

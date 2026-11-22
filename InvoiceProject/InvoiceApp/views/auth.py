@@ -101,8 +101,12 @@ def register_company(request):
         if default_currency not in valid_currencies:
             default_currency = "EUR"
 
-        if subscription_plan not in dict(SUBSCRIPTION_PLAN_CHOICES).keys():
-            subscription_plan = "monthly"
+        # Le plan doit exister et être proposé (plans actifs gérés dans l'admin) ; sinon, premier plan proposé.
+        chosen_offer = get_offer(subscription_plan, only_active=True)
+        if chosen_offer is None:
+            available = list_offers()
+            chosen_offer = available[0] if available else None
+        subscription_plan = chosen_offer.code if chosen_offer else "essential_monthly"
 
         if logo:
             if logo.size > 2 * 1024 * 1024:
@@ -166,7 +170,7 @@ def register_company(request):
             "activation_email_sent": activation_email_sent,
         })
 
-    return render(request, 'register.html')
+    return render(request, 'register.html', {'plan_offers': list_offers()})
 
 
 @require_http_methods(["GET", "POST"])

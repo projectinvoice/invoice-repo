@@ -148,7 +148,7 @@ def add_agent(request):
             if request.user.agents.count() >= 10:
                 return JsonResponse({
                     "success": False,
-                    "error": "Limite atteinte : le plan Essentiel autorise au maximum 10 vendeurs. Passez au plan Business pour ajouter plus de vendeurs."
+                    "error": agent_limit_error_message(None, 10),
                 }, status=403)
 
         # Création
