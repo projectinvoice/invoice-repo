@@ -804,6 +804,7 @@ tbody td {
 }
 
 .form-input,
+.form-control,
 .form-select,
 .form-textarea,
 .form-group input:not([type="checkbox"]):not([type="radio"]),
@@ -822,6 +823,7 @@ tbody td {
 }
 
 .form-input:focus,
+.form-control:focus,
 .form-select:focus,
 .form-textarea:focus,
 .form-group input:not([type="checkbox"]):not([type="radio"]):focus,
@@ -832,6 +834,7 @@ tbody td {
 }
 
 [data-theme="dark"] .form-input:focus,
+[data-theme="dark"] .form-control:focus,
 [data-theme="dark"] .form-select:focus,
 [data-theme="dark"] .form-textarea:focus {
     border-color: var(--mb-orange);
@@ -847,6 +850,15 @@ tbody td {
     padding-top: 16px;
     border-top: 1px solid var(--border);
 }
+
+/* Compat : modals écrits avec des classes de type Bootstrap */
+.modal-content .mb-3 { margin-bottom: 16px; }
+.modal-content .d-flex { display: flex; gap: 10px; flex-wrap: wrap; }
+.form-control { box-sizing: border-box; }
+textarea.form-control { resize: vertical; min-height: 80px; }
+.form-control[type="file"] { padding: 7px 10px; cursor: pointer; }
+.form-control::placeholder { color: var(--text-muted); }
+select.form-control { appearance: auto; }
 
 /* ==========================================================================
    ALERTS & EMPTY STATES
