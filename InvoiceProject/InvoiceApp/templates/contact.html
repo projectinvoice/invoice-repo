@@ -396,6 +396,12 @@
 
                 <form method="post">
                     {% csrf_token %}
+                    {# Anti-robot : champ piège (honeypot) invisible + jeton horodaté signé #}
+                    <div aria-hidden="true" style="position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden;">
+                        <label for="website">Ne pas remplir ce champ</label>
+                        <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" value="">
+                    </div>
+                    <input type="hidden" name="form_token" value="{{ form_token }}">
                     <div class="mb-3">
                         <label class="form-label" for="name">Nom complet *</label>
                         <input type="text" class="form-control" id="name" name="name" required>
