@@ -335,6 +335,7 @@
             background: rgba(217, 119, 6, 0.22);
         }
     </style>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head>
 <body>
     <div class="auth-shell">
@@ -368,6 +369,9 @@
 
             <div id="resendBox" class="resend-box">
                 Vous n'avez pas reçu l'email d'activation ?
+                <div style="margin: 10px 0; text-align:center;">
+                    <div id="resendCaptcha" class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-language="fr"></div>
+                </div>
                 <button type="button" id="resendBtn" class="btn-resend">Renvoyer l'email d'activation</button>
             </div>
 
@@ -469,6 +473,8 @@
             const fd = new FormData();
             fd.append('email', unverifiedEmail);
             fd.append('csrfmiddlewaretoken', form.querySelector('[name=csrfmiddlewaretoken]').value);
+            const captchaInput = resendBox.querySelector('[name=cf-turnstile-response]');
+            fd.append('cf-turnstile-response', captchaInput ? captchaInput.value : '');
 
             try {
                 const response = await fetch('{% url "resend_activation_email" %}', {
@@ -482,6 +488,7 @@
                 if (data.success) {
                     resendBox.classList.remove('show');
                 }
+                if (window.turnstile) turnstile.reset('#resendCaptcha');
             } catch (err) {
                 messageDiv.classList.remove('success');
                 messageDiv.classList.add('error', 'show');
