@@ -375,3 +375,7 @@ if not DEBUG:
     # (protection contre le clickjacking). XFrameOptionsMiddleware l'applique déjà
     # par défaut à 'DENY' ; on le rend explicite ici.
     X_FRAME_OPTIONS = 'DENY'
+
+# --- Captcha Cloudflare Turnstile (inscription, mot de passe oublié, contact, renvoi d'activation) ---
+TURNSTILE_SITE_KEY = os.environ.get('TURNSTILE_SITE_KEY', '')
+TURNSTILE_SECRET_KEY = os.environ.get('TURNSTILE_SECRET_KEY', '')
