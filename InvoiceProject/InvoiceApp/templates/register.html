@@ -437,6 +437,7 @@
             .form-grid-2 { grid-template-columns: 1fr; }
         }
     </style>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head>
 <body>
     <div class="auth-shell">
@@ -563,6 +564,10 @@
                     </div>
                 </div>
 
+                <div id="captchaBox" style="display:none; margin: 16px 0; text-align:center;">
+                    <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-language="fr"></div>
+                </div>
+
                 <div id="message" class="message"></div>
 
                 <div class="nav-row" id="navRow">
@@ -611,6 +616,8 @@
             const isLastStep = currentStep === total - 1;
 
             skipBtn.style.display = isOptional && !isLastStep ? 'inline-flex' : 'none';
+
+            document.getElementById('captchaBox').style.display = isLastStep ? 'block' : 'none';
 
             if (isLastStep) {
                 nextBtn.style.display = 'none';
@@ -722,6 +729,7 @@
                 } else {
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Créer mon compte';
+                    if (window.turnstile) turnstile.reset();
                 }
             } catch (error) {
                 messageDiv.classList.remove('success');
@@ -729,6 +737,7 @@
                 messageDiv.textContent = "Erreur lors de l'inscription. Veuillez réessayer.";
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Créer mon compte';
+                if (window.turnstile) turnstile.reset();
             }
         });
 
