@@ -88,3 +88,38 @@ def generate_invoice_number(company):
         locked_company.save(update_fields=['next_invoice_number'])
     year = timezone.now().year
     return f"FAC-{year}-{number:05d}"
+
+
+# --- Captcha Cloudflare Turnstile ---
+TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+TURNSTILE_ERROR = "Veuillez valider la vérification anti-robot avant de continuer."
+
+
+def _turnstile_client_ip(request):
+    forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
+    if forwarded_for:
+        return forwarded_for.split(',')[-1].strip()
+    return request.META.get('REMOTE_ADDR', '')
+
+
+def verify_turnstile(request):
+    """Vérifie le jeton Turnstile envoyé par le formulaire (champ cf-turnstile-response).
+    Renvoie True si le captcha est valide. Sans clé configurée, ou si Cloudflare est
+    injoignable, renvoie False : on préfère bloquer que laisser passer les robots."""
+    secret = getattr(settings, 'TURNSTILE_SECRET_KEY', '')
+    if not secret:
+        logger.error("Turnstile : TURNSTILE_SECRET_KEY non configuree, soumission refusee.")
+        return False
+    token = request.POST.get('cf-turnstile-response', '').strip()
+    if not token:
+        return False
+    try:
+        resp = http_requests.post(
+            TURNSTILE_VERIFY_URL,
+            data={'secret': secret, 'response': token, 'remoteip': _turnstile_client_ip(request)},
+            timeout=5,
+        )
+        return bool(resp.json().get('success'))
+    except Exception:
+        logger.exception("Turnstile : echec de la verification aupres de Cloudflare")
+        return False
