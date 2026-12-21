@@ -5,16 +5,6 @@ Centre d'aide, Contact, Statut du service, Conditions d'utilisation, Confidentia
 from ._common import *  # noqa: F401,F403
 from django.db import connection
 from django.core.mail import EmailMessage
-from django.core import signing
-import logging
-import time
-
-logger = logging.getLogger(__name__)
-
-# Anti-robot : délai minimum (secondes) entre l'affichage du formulaire et son envoi
-CONTACT_MIN_FILL_SECONDS = 3
-# Durée de validité du formulaire (secondes)
-CONTACT_MAX_AGE_SECONDS = 60 * 60 * 6
 
 
 def help_center(request):
@@ -34,28 +24,8 @@ def contact(request):
         subject = request.POST.get("subject", "").strip()
         message = request.POST.get("message", "").strip()
 
-        # --- Protection anti-robot ---
-        # 1) Champ piège (honeypot) : invisible pour un humain, rempli par les robots.
-        honeypot_filled = bool(request.POST.get("website", "").strip())
-        # 2) Jeton horodaté et signé : un robot qui poste instantanément (ou sans jeton) est rejeté.
-        looks_like_bot = honeypot_filled
-        if not looks_like_bot:
-            try:
-                issued_at = signing.loads(
-                    request.POST.get("form_token", ""),
-                    salt="contact-form",
-                    max_age=CONTACT_MAX_AGE_SECONDS,
-                )
-                if time.time() - float(issued_at) < CONTACT_MIN_FILL_SECONDS:
-                    looks_like_bot = True
-            except (signing.BadSignature, ValueError, TypeError):
-                looks_like_bot = True
-
-        if looks_like_bot:
-            # On répond comme si tout allait bien, sans envoyer d'email,
-            # pour ne donner aucune information au robot.
-            logger.warning("Contact form: soumission suspecte ignorée (honeypot=%s)", honeypot_filled)
-            sent = True
+        if not verify_turnstile(request):
+            error = TURNSTILE_ERROR
         elif not name or not email or not message:
             error = "Merci de renseigner votre nom, votre email et votre message."
         else:
@@ -84,7 +54,7 @@ def contact(request):
         'sent': sent,
         'error': error,
         'support_email': settings.SUPPORT_EMAIL,
-        'form_token': signing.dumps(time.time(), salt="contact-form"),
+        'turnstile_site_key': settings.TURNSTILE_SITE_KEY,
     })
 
 
