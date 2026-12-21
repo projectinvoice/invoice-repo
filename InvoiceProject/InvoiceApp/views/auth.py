@@ -74,6 +74,10 @@ def _send_activation_email(user):
 @require_http_methods(["GET", "POST"])
 def register_company(request):
     if request.method == "POST":
+        # Captcha Turnstile : obligatoire avant toute creation de compte / envoi d'email.
+        if not verify_turnstile(request):
+            return JsonResponse({"success": False, "error": TURNSTILE_ERROR}, status=400)
+
         company_name = request.POST.get("company_name")
         email = request.POST.get("email")
         password = request.POST.get("password")
@@ -170,7 +174,10 @@ def register_company(request):
             "activation_email_sent": activation_email_sent,
         })
 
-    return render(request, 'register.html', {'plan_offers': list_offers()})
+    return render(request, 'register.html', {
+        'plan_offers': list_offers(),
+        'turnstile_site_key': settings.TURNSTILE_SITE_KEY,
+    })
 
 
 @require_http_methods(["GET", "POST"])
@@ -197,7 +204,7 @@ def login_view(request):
         login(request, user)
         return JsonResponse({"success": True, "message": "Connecté", "redirect": '/dashboard/'} )
 
-    return render(request, 'login.html')
+    return render(request, 'login.html', {'turnstile_site_key': settings.TURNSTILE_SITE_KEY})
 
 
 @require_http_methods(["GET", "POST"])
@@ -206,7 +213,10 @@ def forgot_password(request):
     compte existe. La réponse est identique que l'email existe ou non, pour ne pas
     révéler quelles adresses sont enregistrées sur la plateforme."""
     if request.method == "GET":
-        return render(request, 'forgot_password.html')
+        return render(request, 'forgot_password.html', {'turnstile_site_key': settings.TURNSTILE_SITE_KEY})
+
+    if not verify_turnstile(request):
+        return JsonResponse({"success": False, "error": TURNSTILE_ERROR}, status=400)
 
     email = (request.POST.get("email") or "").strip()
     if not email:
@@ -315,6 +325,9 @@ def activate_account(request, uidb64, token):
 def resend_activation_email(request):
     """Renvoie un email d'activation. Réponse générique (même si l'email n'existe
     pas ou que le compte est déjà actif) pour ne pas révéler quels comptes existent."""
+    if not verify_turnstile(request):
+        return JsonResponse({"success": False, "error": TURNSTILE_ERROR}, status=400)
+
     email = (request.POST.get("email") or "").strip()
     if not email:
         return JsonResponse({"success": False, "error": "Veuillez saisir votre adresse email."}, status=400)
