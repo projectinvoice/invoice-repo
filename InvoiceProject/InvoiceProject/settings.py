@@ -170,6 +170,9 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 # (les navigateurs les réclament automatiquement, sans balise <link> dans les templates).
 WHITENOISE_ROOT = BASE_DIR / 'root_static'
 
+# Type MIME du manifest de l'application installable (PWA)
+WHITENOISE_MIMETYPES = {'.webmanifest': 'application/manifest+json'}
+
 # ═══════════════════════════════════════════════════════════════
 # Stockage des fichiers médias (Cloudflare R2 / S3 compatible)
 # ═══════════════════════════════════════════════════════════════

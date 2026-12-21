@@ -335,7 +335,13 @@
             background: rgba(217, 119, 6, 0.22);
         }
     </style>
-    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" content="#08244B">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="MerchandBlock">
+    <script src="/pwa.js" defer></script>
 </head>
 <body>
     <div class="auth-shell">
@@ -370,7 +376,7 @@
             <div id="resendBox" class="resend-box">
                 Vous n'avez pas reçu l'email d'activation ?
                 <div style="margin: 10px 0; text-align:center;">
-                    <div id="resendCaptcha" class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-language="fr"></div>
+                    <div id="resendCaptcha" data-sitekey="{{ turnstile_site_key }}"></div>
                 </div>
                 <button type="button" id="resendBtn" class="btn-resend">Renvoyer l'email d'activation</button>
             </div>
@@ -418,6 +424,17 @@
         const form = document.getElementById('loginForm');
         const messageDiv = document.getElementById('message');
         const resendBox = document.getElementById('resendBox');
+        let resendWidgetId = null;
+        function showResendCaptcha() {
+            // Le script Cloudflare peut ne pas être encore chargé : on réessaie brièvement.
+            if (!window.turnstile) { setTimeout(showResendCaptcha, 300); return; }
+            const el = document.getElementById('resendCaptcha');
+            if (resendWidgetId === null) {
+                resendWidgetId = turnstile.render(el, { sitekey: el.dataset.sitekey, language: 'fr' });
+            } else {
+                turnstile.reset(resendWidgetId);
+            }
+        }
         const resendBtn = document.getElementById('resendBtn');
         const passwordInput = document.getElementById('password');
         const togglePasswordBtn = document.getElementById('togglePassword');
@@ -457,6 +474,7 @@
                 } else if (data.unverified) {
                     unverifiedEmail = data.email || formData.get('email');
                     resendBox.classList.add('show');
+                    showResendCaptcha();
                 }
             } catch (error) {
                 messageDiv.classList.remove('success');
@@ -473,8 +491,8 @@
             const fd = new FormData();
             fd.append('email', unverifiedEmail);
             fd.append('csrfmiddlewaretoken', form.querySelector('[name=csrfmiddlewaretoken]').value);
-            const captchaInput = resendBox.querySelector('[name=cf-turnstile-response]');
-            fd.append('cf-turnstile-response', captchaInput ? captchaInput.value : '');
+            const captchaToken = (window.turnstile && resendWidgetId !== null) ? turnstile.getResponse(resendWidgetId) : '';
+            fd.append('cf-turnstile-response', captchaToken || '');
 
             try {
                 const response = await fetch('{% url "resend_activation_email" %}', {
@@ -488,7 +506,7 @@
                 if (data.success) {
                     resendBox.classList.remove('show');
                 }
-                if (window.turnstile) turnstile.reset('#resendCaptcha');
+                if (window.turnstile && resendWidgetId !== null) turnstile.reset(resendWidgetId);
             } catch (err) {
                 messageDiv.classList.remove('success');
                 messageDiv.classList.add('error', 'show');
