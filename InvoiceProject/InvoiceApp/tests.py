@@ -1020,6 +1020,12 @@ class BrevoEmailMigrationTests(TestCase):
     """Tests de la configuration Brevo et des flux email transactionnels (hors envoi réel)."""
 
     def setUp(self):
+        # Le captcha Turnstile est testé à part : ici on le simule réussi pour ne tester que l'envoi d'email.
+        from unittest.mock import patch
+        for target in ('InvoiceApp.views.auth.verify_turnstile', 'InvoiceApp.views.public.verify_turnstile'):
+            patcher = patch(target, return_value=True)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.User = get_user_model()
         self.company = self.User.objects.create_user(
             username='brevo-company@example.com',

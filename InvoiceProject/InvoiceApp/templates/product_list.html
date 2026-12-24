@@ -55,6 +55,7 @@
             </div>
         </div>
         <div class="topbar-actions">
+            <a href="#" onclick="openImportModal(); return false;" class="btn btn-ghost">⬆ Importer (Excel)</a>
             <a href="#" onclick="openProductModal(null); return false;" class="btn btn-primary">+ Ajouter un produit</a>
             <a href="{% url 'dashboard' %}" class="btn btn-ghost">← Tableau de bord</a>
         </div>
@@ -124,7 +125,10 @@
                         {% empty %}
                         <tr>
                             <td colspan="7">
-                                <div class="empty-state">Aucun produit enregistré</div>
+                                <div class="empty-state">
+                                    Aucun produit enregistré.<br>
+                                    <a href="#" onclick="openImportModal(); return false;" class="btn btn-primary" style="margin-top:14px;">⬆ Importer mes produits depuis Excel</a>
+                                </div>
                             </td>
                         </tr>
                         {% endfor %}
@@ -183,6 +187,37 @@
         </form>
 
         <div id="message" style="margin-top: 15px;"></div>
+    </div>
+</div>
+
+
+<!-- MODAL IMPORT EXCEL / CSV -->
+<div class="modal-overlay" id="importModal">
+    <div class="modal-content" style="max-width:560px;">
+        <div class="modal-header">
+            <h3 class="modal-title">Importer des produits</h3>
+            <span class="close-btn" onclick="closeImportModal()">&times;</span>
+        </div>
+
+        <p style="font-size:13.5px; color:var(--text-secondary); line-height:1.6; margin:0 0 14px;">
+            1. Téléchargez le modèle et remplissez-le (ou copiez-y vos produits depuis votre ancien fichier).<br>
+            2. Envoyez-le ici : vous verrez un aperçu avant que rien ne soit enregistré.<br>
+            <span style="font-size:12.5px;">Colonnes : <strong>Nom</strong> et <strong>Prix</strong> obligatoires, <strong>Description</strong> et <strong>Stock</strong> facultatives. Un produit qui existe déjà (même nom) sera mis à jour : prix et stock.</span>
+        </p>
+
+        <a href="{% url 'product_import_template' %}" class="btn btn-ghost btn-sm" style="margin-bottom:14px;">⬇ Télécharger le modèle Excel</a>
+
+        <div class="mb-3">
+            <input type="file" class="form-control" id="importFile" accept=".xlsx,.csv">
+        </div>
+
+        <div id="importPreview" style="margin-top:12px; font-size:13.5px;"></div>
+
+        <div class="d-flex" style="justify-content:flex-end; margin-top:18px;">
+            <button type="button" class="btn btn-ghost" onclick="closeImportModal()">Fermer</button>
+            <button type="button" class="btn btn-primary" id="importAnalyseBtn">Analyser le fichier</button>
+            <button type="button" class="btn btn-primary" id="importConfirmBtn" style="display:none;">Confirmer l'import</button>
+        </div>
     </div>
 </div>
 
@@ -285,6 +320,95 @@
         } catch (error) {
             console.error(error);
             document.getElementById('message').innerHTML = '<div class="alert alert-danger">Erreur serveur</div>';
+        }
+    });
+
+
+    // ---------- Import Excel / CSV ----------
+    function escapeHtml(t) {
+        return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function openImportModal() {
+        document.getElementById('importFile').value = '';
+        document.getElementById('importPreview').innerHTML = '';
+        document.getElementById('importConfirmBtn').style.display = 'none';
+        document.getElementById('importAnalyseBtn').style.display = 'inline-flex';
+        document.getElementById('importModal').classList.add('show');
+    }
+    function closeImportModal() { document.getElementById('importModal').classList.remove('show'); }
+    document.getElementById('importModal').addEventListener('click', function(e) { if (e.target === this) closeImportModal(); });
+    document.getElementById('importFile').addEventListener('change', function() {
+        document.getElementById('importConfirmBtn').style.display = 'none';
+        document.getElementById('importAnalyseBtn').style.display = 'inline-flex';
+        document.getElementById('importPreview').innerHTML = '';
+    });
+
+    async function sendImport(action) {
+        const file = document.getElementById('importFile').files[0];
+        if (!file) { alert('Choisissez d\'abord un fichier.'); return null; }
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('action', action);
+        const response = await fetch('{% url "import_products" %}', {
+            method: 'POST', body: fd,
+            headers: { 'X-CSRFToken': csrfToken }, credentials: 'same-origin'
+        });
+        const data = await response.json().catch(() => ({}));
+        return { ok: response.ok && data.success, data, status: response.status };
+    }
+
+    document.getElementById('importAnalyseBtn').addEventListener('click', async function() {
+        const box = document.getElementById('importPreview');
+        this.disabled = true; this.textContent = 'Analyse...';
+        try {
+            const res = await sendImport('preview');
+            if (!res) return;
+            if (!res.ok) {
+                box.innerHTML = '<div class="alert alert-danger">' + escapeHtml(res.data.error || ('Erreur serveur (' + res.status + ')')) + '</div>';
+                return;
+            }
+            const d = res.data;
+            let html = '<div class="alert alert-success"><strong>' + d.create_count + '</strong> nouveau(x) produit(s), <strong>' +
+                       d.update_count + '</strong> à mettre à jour' +
+                       (d.error_count ? ', <strong>' + d.error_count + '</strong> ligne(s) ignorée(s) à cause d\'une erreur' : '') + '.</div>';
+            if (d.sample && d.sample.length) {
+                html += '<div style="font-size:12.5px; margin:8px 0 4px;">Aperçu :</div><ul style="margin:0 0 8px 18px; padding:0; font-size:12.5px;">';
+                d.sample.forEach(r => { html += '<li>' + escapeHtml(r.name) + ' — ' + escapeHtml(r.price) + ' — stock ' + r.stock + ' <em>(' + r.status + ')</em></li>'; });
+                html += '</ul>';
+            }
+            if (d.errors && d.errors.length) {
+                html += '<div style="font-size:12.5px; color:#b91c1c; max-height:120px; overflow:auto;">';
+                d.errors.forEach(e => { html += 'Ligne ' + e.line + (e.name ? ' (' + escapeHtml(e.name) + ')' : '') + ' : ' + escapeHtml(e.error) + '<br>'; });
+                html += '</div>';
+            }
+            box.innerHTML = html;
+            if (d.create_count + d.update_count > 0) {
+                document.getElementById('importConfirmBtn').style.display = 'inline-flex';
+                this.style.display = 'none';
+            }
+        } catch (err) {
+            box.innerHTML = '<div class="alert alert-danger">Erreur réseau. Réessayez.</div>';
+        } finally {
+            this.disabled = false; this.textContent = 'Analyser le fichier';
+        }
+    });
+
+    document.getElementById('importConfirmBtn').addEventListener('click', async function() {
+        const box = document.getElementById('importPreview');
+        this.disabled = true; this.textContent = 'Import en cours...';
+        try {
+            const res = await sendImport('confirm');
+            if (!res) return;
+            if (res.ok) {
+                box.innerHTML = '<div class="alert alert-success">' + escapeHtml(res.data.message) + '</div>';
+                setTimeout(() => location.reload(), 1200);
+            } else {
+                box.innerHTML = '<div class="alert alert-danger">' + escapeHtml(res.data.error || ('Erreur serveur (' + res.status + ')')) + '</div>';
+                this.disabled = false; this.textContent = "Confirmer l'import";
+            }
+        } catch (err) {
+            box.innerHTML = '<div class="alert alert-danger">Erreur réseau. Réessayez.</div>';
+            this.disabled = false; this.textContent = "Confirmer l'import";
         }
     });
 

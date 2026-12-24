@@ -10,7 +10,7 @@ from .subscription import _moneyfusion_configured, subscription_page, apply_prom
 from .dashboard import MONTH_LABELS_FR, _monthly_revenue, _sales_breakdown_by_product, _revenue_by_period, _top_products, _agents_performance, dashboard, api_dashboard_ca
 from .company import company_settings
 from .agents import manage_agent_roles, list_agents, list_engines, add_agent_role, delete_agent_role, add_agent, delete_agent, add_engine, delete_engine
-from .products import list_products, add_product, delete_product
+from .products import list_products, add_product, delete_product, import_products, product_import_template
 from .clients import list_clients, add_client, delete_client
 from .suppliers import list_suppliers, list_supplies, add_supplier, delete_supplier, add_supply, delete_supply
 from .sales import list_sales, add_sale, delete_sale

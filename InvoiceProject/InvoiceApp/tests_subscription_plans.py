@@ -248,7 +248,10 @@ class PublicPagesTests(TestCase):
         self.assertIn('value="essential_monthly" checked', content)
 
     def _register(self, plan, email):
-        with override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend'):
+        # Captcha Turnstile simulé réussi : il est testé à part, ici on teste le choix du plan.
+        from unittest.mock import patch
+        with override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend'), \
+                patch('InvoiceApp.views.auth.verify_turnstile', return_value=True):
             resp = self.client.post(reverse('register'), {
                 'company_name': 'Nouvelle Société', 'email': email, 'password': 'StrongPassword123!',
                 'password_confirm': 'StrongPassword123!', 'default_currency': 'XOF', 'subscription_plan': plan,
