@@ -28,7 +28,7 @@ urlpatterns = [
     path('statut/', invoice_views.service_status, name='service_status'),
     path('conditions-utilisation/', invoice_views.terms_of_service, name='terms_of_service'),
     path('confidentialite/', invoice_views.privacy_policy, name='privacy_policy'),
-    path('admin/', admin.site.urls),
+    path('wendkuni-moctar-pilotes-de-merchandblock', admin.site.urls),
     path('register/', invoice_views.register_company, name='register'),
     path('login/', invoice_views.login_view, name='login'),
     path('mot-de-passe-oublie/', invoice_views.forgot_password, name='forgot_password'),
